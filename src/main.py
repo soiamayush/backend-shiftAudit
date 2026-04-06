@@ -15,7 +15,7 @@ async def root():
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  # <-- React/Next dev server
+    allow_origins=["*"],  # <-- React/Next dev server
     allow_credentials=True,
     allow_methods=["*"],                      # GET, POST, PUT, DELETE, etc.
     allow_headers=["*"],                      # Authorization, Content-Type, etc.
