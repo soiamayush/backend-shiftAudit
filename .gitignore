@@ -1,0 +1,66 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python environment variables and secrets
+.env
+.env.*
+*.env
+
+# MyPy / Pytest / Coverage
+.mypy_cache/
+.pytest_cache/
+coverage.*
+htmlcov/
+.tox/
+
+# Logs
+*.log
+logs/
+
+# VSCode / PyCharm settings
+.vscode/
+.idea/
+
+# Docker
+*.pid
+*.db
+*.sqlite3
+# Local overrides only; commit docker-compose.yml / Dockerfile
+docker-compose.override.yml
+__docker_volumes__/
+
+# DB migrations (optional)
+alembic.ini
+migrations/
+
+# Node modules (if frontend present)
+node_modules/
+
+# Playwright (local browser binaries; run: playwright install chromium)
+.playwright-browsers/
+
+# Compiled files / cache
+*.pyo
+*.pyd
+*.pdb
+
+# OS metadata
+.DS_Store
+Thumbs.db

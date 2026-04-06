@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+.playwright-browsers
+logs
+.env
+.env.*
+node_modules
+*.md
+.mypy_cache
+.pytest_cache
+.gitignore
