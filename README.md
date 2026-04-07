@@ -10,7 +10,9 @@ This repository contains the **backend service built using FastAPI**, running in
 
 ## 🏗️ Architecture
 
-![Architecture](./shiftaudit_full_architecture.svg)
+<img src="./shiftaudit_full_architecture.svg" alt="Architecture Diagram" width="100%"/>
+
+> ⚠️ Make sure `shiftaudit_full_architecture.svg` is present in the root of this repo.
 
 ### 🔧 Flow Summary
 
@@ -34,7 +36,7 @@ This repository contains the **backend service built using FastAPI**, running in
 
 ## 📁 Project Structure
 
-```
+```bash
 backend/
 │── app/
 │   ├── routes/        # API endpoints
@@ -56,13 +58,13 @@ backend/
 
 ### 1. Build the container
 
-```
+```bash
 docker build -t shiftaudit-backend .
 ```
 
 ### 2. Run the container
 
-```
+```bash
 docker run -d -p 8000:8000 --env-file .env shiftaudit-backend
 ```
 
@@ -70,7 +72,7 @@ docker run -d -p 8000:8000 --env-file .env shiftaudit-backend
 
 ## 🐳 Using Docker Compose (Preferred)
 
-```
+```bash
 docker-compose up --build
 ```
 
