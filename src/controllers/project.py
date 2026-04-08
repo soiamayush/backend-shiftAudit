@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 
-from schemas.project import CreateProjectRequest, ProjectResponse
+from schemas.project import CreateProjectRequest, ProjectResponse  
 from services.project import (
     create_project_service,
     get_all_projects_service,
@@ -36,13 +36,13 @@ router = APIRouter(prefix="/project", tags=["project"])
 async def create_project(
     payload: CreateProjectRequest,
     session: AsyncSession = Depends(get_session),
-    user_data: dict = Depends(get_current_user),
+    user_data: dict = Depends(get_current_user), # depends -  handle clean up, and async generators like DB session , it also caches the result within a request
 ):
     # 1️⃣ create the DB record
     project = await create_project_service(payload, user_data["userId"], session)
     
-    job = analysis_q.enqueue(
-        process_project_analysis,
+    job = analysis_q.enqueue( # it passes to the RQ job, 
+        process_project_analysis,   # reference of our function 
         args=(project.id, project.name, project.website, payload.gitUrl),
         retry=Retry(max=3, interval=[5, 10, 20]),
         job_timeout="600s",
@@ -59,7 +59,7 @@ async def create_project(
     # # print to your logs so you can see it in `docker-compose logs`:
     # print(f"[route-extractor] for {project.website} → {routes}")
 
-    # 3️⃣ return the newly created project as before
+    # 3️⃣ return the newly created project as before    
     return project
 
 
@@ -112,6 +112,7 @@ async def rerun_analysis(
         ProjectModel.id == projectId,
         ProjectModel.user_id == user_data["userId"],
     )
+    
     result = await session.execute(stmt)
     proj: ProjectModel | None = result.scalar_one_or_none()
     if not proj:

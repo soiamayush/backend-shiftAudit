@@ -12,7 +12,6 @@ This repository contains the **backend service built using FastAPI**, running in
 
 <img src="./shiftaudit_full_architecture.svg" alt="Architecture Diagram" width="100%"/>
 
-> ⚠️ Make sure `shiftaudit_full_architecture.svg` is present in the root of this repo.
 
 ### 🔧 Flow Summary
 

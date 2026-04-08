@@ -1,5 +1,4 @@
 # src/task/process.py
-
 import asyncio
 from sqlalchemy.future import select
 from sqlalchemy.exc import NoResultFound
@@ -21,6 +20,7 @@ def process_project_analysis(
     RQ task: run the full PSI→Gemini pipeline, then update `project.analysis`
     all at once and mark the project complete (or error).
     """
+
     ensure_analysis_logging()
     analysis_log(project_id, "RQ task started (website=%r name=%r gitUrl=%r)", website, name, gitUrl)
 
@@ -32,6 +32,7 @@ def process_project_analysis(
             "analyze_website finished; %d insight row(s)",
             len(insights) if insights else 0,
         )
+
     except Exception:
         analysis_log_exception(project_id, "analyze_website failed; marking project error")
         with get_sync_session() as session:
@@ -46,8 +47,8 @@ def process_project_analysis(
                 pass
         raise
 
-    # 2) Open a purely‑sync session and overwrite the entire analysis list
-    with get_sync_session() as session:
+    # 2) Open a purely‑sync session and overwrite the entire analysis list   -- the worker is a separate process - it has no reference to the object from API. 
+    with get_sync_session() as session:  
         try:
             proj = session.exec(
                 select(Project).where(Project.id == project_id)
