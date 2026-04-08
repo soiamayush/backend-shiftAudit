@@ -1,10 +1,12 @@
 # src/services/llm_service.py
-"""LLM calls: AWS Bedrock (Meta Llama) or Google Gemini, selected by LLM_PROVIDER."""
+"""LLM calls: Google Gemini (default, Google AI Studio key) or AWS Bedrock (Llama)."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import time
 from typing import Any
 
 import boto3
@@ -14,7 +16,47 @@ from google.genai.types import Schema, Type
 
 
 def _provider() -> str:
-    return os.getenv("LLM_PROVIDER", "bedrock").strip().lower()
+    return os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+
+
+def _resolve_gemini_api_key() -> str:
+    """
+    Google AI Studio (free tier) keys work with the Gemini API. The GenAI SDK
+    commonly documents GOOGLE_API_KEY; we accept aliases for compatibility.
+    First non-empty wins.
+    """
+    for env_name in (
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_GENAI_API_KEY",
+    ):
+        value = (os.getenv(env_name) or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _gemini_models_to_try() -> list[str]:
+    primary = (os.getenv("GEMINI_MODEL") or "gemini-2.0-flash").strip()
+    extra = os.getenv("GEMINI_MODEL_FALLBACKS") or ""
+    fallbacks = [m.strip() for m in extra.split(",") if m.strip()]
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for m in [primary, *fallbacks]:
+        if m and m not in seen:
+            seen.add(m)
+            ordered.append(m)
+    return ordered
+
+
+def _is_gemini_quota_error(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return "429" in msg or "resource_exhausted" in msg or "quota" in msg
+
+
+def _is_gemini_model_not_found(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return "404" in msg and ("not_found" in msg or "not found" in msg)
 
 
 def _bedrock_client():
@@ -119,27 +161,66 @@ def _gemini_schema() -> Schema:
     }
 
 
+def _gemini_response_body(resp: Any) -> str:
+    parsed = getattr(resp, "parsed", None)
+    if isinstance(parsed, dict) and parsed:
+        return json.dumps(parsed, ensure_ascii=False)
+    text = (resp.text or "").strip()
+    if text:
+        return text
+    raise RuntimeError("Gemini returned empty content (no text/parsed).")
+
+
 def _gemini_analyze_sync(prompt: str) -> str:
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = _resolve_gemini_api_key()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY not set (required when LLM_PROVIDER=gemini)")
+        raise RuntimeError(
+            "No Gemini API key set (LLM_PROVIDER=gemini). Add one from Google AI Studio "
+            "(https://aistudio.google.com/apikey): set GOOGLE_API_KEY (preferred), or "
+            "GEMINI_API_KEY, or GOOGLE_GENAI_API_KEY."
+        )
     client = genai.Client(api_key=api_key)
-    resp = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash-001"),
-        contents=[{"role": "user", "parts": [{"text": prompt}]}],
-        config={
-            "responseMimeType": "application/json",
-            "responseSchema": _gemini_schema(),
-        },
-    )
-    return resp.text or ""
+    models = _gemini_models_to_try()
+    last_err: BaseException | None = None
+
+    for model in models:
+        for attempt in range(4):
+            try:
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config={
+                        "response_mime_type": "application/json",
+                        "response_schema": _gemini_schema(),
+                    },
+                )
+                return _gemini_response_body(resp)
+            except Exception as e:
+                last_err = e
+                if _is_gemini_model_not_found(e):
+                    break
+                if _is_gemini_quota_error(e):
+                    if attempt < 3:
+                        delay = min(45.0, 3.0 * (2**attempt))
+                        time.sleep(delay)
+                        continue
+                    break
+                raise RuntimeError(
+                    f"Gemini generate_content failed (model={model!r}). "
+                    f"Check GOOGLE_API_KEY / model name / permissions. {e}"
+                ) from e
+
+    raise RuntimeError(
+        f"Gemini unavailable after trying models={models!r}. "
+        f"Set GEMINI_MODEL / GEMINI_MODEL_FALLBACKS or wait for quota. Last error: {last_err}"
+    ) from last_err
 
 
 async def analyze_with_llm(prompt: str) -> str:
-    """Route analysis prompts to Bedrock Llama or Gemini based on LLM_PROVIDER."""
+    """Route analysis prompts to Gemini (default) or Bedrock Llama based on LLM_PROVIDER."""
     p = _provider()
-    if p == "bedrock":
-        return await asyncio.to_thread(_bedrock_analyze_sync, prompt)
     if p == "gemini":
         return await asyncio.to_thread(_gemini_analyze_sync, prompt)
-    raise ValueError(f"Unknown LLM_PROVIDER={p!r}; use 'bedrock' or 'gemini'")
+    if p == "bedrock":
+        return await asyncio.to_thread(_bedrock_analyze_sync, prompt)
+    raise ValueError(f"Unknown LLM_PROVIDER={p!r}; use 'gemini' or 'bedrock'")
