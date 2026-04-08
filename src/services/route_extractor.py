@@ -1,12 +1,15 @@
 # src/services/route_extractor.py
 
 import asyncio
-import httpx
 import logging
+import os
+import httpx
 import xmltodict
 from typing import List
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright
+
+from utils.url_normalize import ensure_absolute_url
 
 logger = logging.getLogger(__name__)
 
@@ -19,13 +22,16 @@ HEADERS = {
     "Accept": "application/xml, text/html;q=0.9",
 }
 
-MAX_ROUTES = 10
+MAX_ROUTES = int(os.getenv("ROUTE_DISCOVERY_MAX", "8"))
 
 COMMON_PATHS = [
     "/about", "/about-us", "/contact", "/pricing", "/blog",
     "/help", "/faq", "/terms", "/privacy", "/privacy-policy",
     "/features", "/products", "/services", "/docs", "/support",
     "/careers", "/team", "/press", "/api", "/developers",
+    # Typical Next.js / app-router style paths
+    "/dashboard", "/analyzer", "/login", "/signup", "/signin", "/register",
+    "/auth", "/home", "/app",
 ]
 
 
@@ -53,17 +59,13 @@ async def extract_all_routes(domain: str) -> List[str]:
     3. Common path probing (HEAD requests)
     Returns up to MAX_ROUTES deduplicated URLs.
     """
-    domain = domain.rstrip("/")
+    domain = ensure_absolute_url(domain).rstrip("/")
 
-    routes = await _try_sitemap(domain)
-    if len(routes) >= 3:
-        return routes[:MAX_ROUTES]
-
+    # Always merge sitemap + crawl + probes so small sitemaps (common on Next.js)
+    # do not hide pages that only appear in the HTML graph.
+    sitemap_urls = await _try_sitemap(domain)
     crawled = await _crawl_with_playwright(domain)
-    routes = _merge_unique(routes, crawled)
-    if len(routes) >= 3:
-        return routes[:MAX_ROUTES]
-
+    routes = _merge_unique(sitemap_urls, crawled)
     probed = await _probe_common_routes(domain)
     routes = _merge_unique(routes, probed)
 

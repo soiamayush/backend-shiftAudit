@@ -114,7 +114,7 @@ _SKELETON_EXAMPLE = '{"route":"URL","performanceData":[{"FCP":{"value":"V","reco
 
 
 def _provider() -> str:
-    return os.getenv("LLM_PROVIDER", "bedrock").strip().lower()
+    return os.getenv("LLM_PROVIDER", "gemini").strip().lower()
 
 
 def create_gemini_prompt(
@@ -175,16 +175,17 @@ TBT: Good ≤ 200ms | Moderate ≤ 600ms | Needs Improvement > 600ms
 {code_section}
 
 === INSTRUCTIONS ===
-1. Set each metric "value" from the PSI metrics above.
-2. First recommendedStep MUST be: "Status: Good;", "Status: Moderate;", or "Status: Needs Improvement;" based on the thresholds.
-3. Add 2-4 actionable tips per metric. Each MUST start with "Tips: ". Reference specific numbers from the data.
-4. Focus most detail on the WORST performing metrics.
+1. Set each metric "value" from the PSI metrics above (same units as Lighthouse: e.g. seconds for FCP/LCP, unitless for CLS where shown, ms for TBT).
+2. First recommendedStep for each metric MUST be exactly one of: "Status: Good;", "Status: Moderate;", or "Status: Needs Improvement;" — use the thresholds below.
+3. Add 3–5 more recommendedSteps per metric as short, plain sentences (product-quality copy). Write concrete actions (e.g. "Preload the LCP image", "Defer non-critical scripts"). Do NOT prefix lines with "Tips:"; readers should see clean bullets like a performance report.
+4. Tie recommendations to numbers from the PSI data. Spend more steps on the weakest metrics.
 {code_instructions}
 
 CRITICAL JSON RULES:
 - Return ONLY valid JSON. No text before or after.
 - Every opening {{ must have a matching closing }}.
 - Every opening [ must have a matching closing ].
+- codeChanges must map real issues: for each change, oldCode/newCode must be faithful snippets from SOURCE CODE above when code exists; do not invent files not present in chunks.
 
 === EXAMPLE OUTPUT ===
 {example}
