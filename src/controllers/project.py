@@ -186,6 +186,17 @@ async def auto_pull_request(
     if not proj.git_url:
         raise HTTPException(status_code=400, detail="Project has no gitUrl configured")
 
+    if not payload.dryRun:
+        has_token = bool(
+            (payload.githubToken or "").strip()
+            or (os.getenv("GITHUB_TOKEN") or "").strip()
+        )
+        if not has_token:
+            raise HTTPException(
+                status_code=400,
+                detail="A GitHub token is required to open a PR: paste a personal access token in the modal, or set GITHUB_TOKEN on the server.",
+            )
+
     try:
         res = await create_auto_pr(
             website_route_url=payload.route,
@@ -194,6 +205,7 @@ async def auto_pull_request(
             metric=payload.metric,
             base_branch=payload.baseBranch,
             dry_run=payload.dryRun,
+            github_token=payload.githubToken,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

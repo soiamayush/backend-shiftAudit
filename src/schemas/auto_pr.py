@@ -13,6 +13,11 @@ class AutoPullRequestRequest(BaseModel):
     metric: MetricName = "LCP"
     dryRun: bool = False
     baseBranch: Optional[str] = None
+    # Optional: use this PAT for GitHub API when not using server GITHUB_TOKEN
+    githubToken: Optional[str] = Field(
+        default=None,
+        description="Classic GitHub PAT with `repo` scope (recommended); must be a user with push access to gitUrl's repository",
+    )
 
 
 class AutoPullRequestResponse(BaseModel):
