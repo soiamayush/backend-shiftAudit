@@ -21,3 +21,9 @@ class LoginResponse(BaseModel):
     email: EmailStr
     name: Optional[str]
     token: str
+
+
+class MeResponse(BaseModel):
+    user_id: str
+    email: EmailStr
+    name: Optional[str]

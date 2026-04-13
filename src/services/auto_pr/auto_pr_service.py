@@ -103,6 +103,7 @@ async def create_auto_pr(
     metric: str = "LCP",
     base_branch: Optional[str] = None,
     dry_run: bool = False,
+    github_token: Optional[str] = None,
 ) -> AutoPRResult:
     """
     End-to-end (no LLM, no queue):
@@ -115,7 +116,7 @@ async def create_auto_pr(
 
     gh: GitHubClient | None = None
     if not dry_run:
-        gh = GitHubClient()
+        gh = GitHubClient(token=(github_token or "").strip() or None)
         if not base_branch:
             base_branch = gh.get_default_branch(repo)
 
