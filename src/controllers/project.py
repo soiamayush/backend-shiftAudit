@@ -16,18 +16,34 @@ from task.process import process_project_analysis
 from utils.analysis_logging import ANALYSIS_LOG_PATH
 from utils.jwt_bearer import get_current_user
 from db.database import get_session
-from redis import Redis
-from rq import Queue, Retry
 import os
 
+from schemas.auto_pr import AutoPullRequestRequest
 
 
-# set up RQ
-redis_conn = Redis(
-    host=os.getenv("REDIS_HOST", "redis"),
-    port=int(os.getenv("REDIS_PORT", 6379)),
-)
-analysis_q = Queue("analysis", connection=redis_conn)
+def _get_analysis_queue():
+    """
+    Lazily build the RQ queue.
+    This keeps module import working on Windows environments where RQ's fork-based
+    scheduler can raise during import.
+    """
+    try:
+        from redis import Redis
+        from rq import Queue
+    except Exception as e:  # pragma: no cover
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Background queue unavailable in this environment. "
+                f"Failed to import Redis/RQ: {type(e).__name__}: {e}"
+            ),
+        )
+
+    redis_conn = Redis(
+        host=os.getenv("REDIS_HOST", "redis"),
+        port=int(os.getenv("REDIS_PORT", 6379)),
+    )
+    return Queue("analysis", connection=redis_conn)
 
 router = APIRouter(prefix="/project", tags=["project"])
 
@@ -41,7 +57,9 @@ async def create_project(
     # 1️⃣ create the DB record
     project = await create_project_service(payload, user_data["userId"], session)
     
-    job = analysis_q.enqueue( # it passes to the RQ job, 
+    q = _get_analysis_queue()
+    from rq import Retry
+    job = q.enqueue( # it passes to the RQ job, 
         process_project_analysis,   # reference of our function 
         args=(project.id, project.name, project.website, payload.gitUrl),
         retry=Retry(max=3, interval=[5, 10, 20]),
@@ -125,7 +143,9 @@ async def rerun_analysis(
     session.add(proj)
     await session.commit()
 
-    job = analysis_q.enqueue(
+    q = _get_analysis_queue()
+    from rq import Retry
+    job = q.enqueue(
         process_project_analysis,
         args=(proj.id, proj.name, proj.website, proj.git_url),
         retry=Retry(max=3, interval=[5, 10, 20]),
@@ -139,3 +159,50 @@ async def rerun_analysis(
     )
 
     return {"message": "Re-run analysis initiated"}
+
+
+@router.post("/auto-pr")
+async def auto_pull_request(
+    payload: AutoPullRequestRequest,
+    session: AsyncSession = Depends(get_session),
+    user_data: dict = Depends(get_current_user),
+):
+    """
+    Detect issue (via PageSpeed for a specific route), generate a minimal fix, and open a GitHub PR.
+    Requires the project to have a GitHub `gitUrl` and for the repo to have been indexed (Chroma).
+    """
+    from schemas.auto_pr import AutoPullRequestResponse
+    from services.auto_pr.auto_pr_service import create_auto_pr
+
+    # Load project and authorize
+    stmt = select(ProjectModel).where(
+        ProjectModel.id == payload.projectId,
+        ProjectModel.user_id == user_data["userId"],
+    )
+    result = await session.execute(stmt)
+    proj: ProjectModel | None = result.scalar_one_or_none()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not proj.git_url:
+        raise HTTPException(status_code=400, detail="Project has no gitUrl configured")
+
+    try:
+        res = await create_auto_pr(
+            website_route_url=payload.route,
+            project_name=proj.name or proj.id,
+            git_url=proj.git_url,
+            metric=payload.metric,
+            base_branch=payload.baseBranch,
+            dry_run=payload.dryRun,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return AutoPullRequestResponse(
+        dryRun=payload.dryRun,
+        title=res.title,
+        branch=res.branch,
+        prUrl=res.pr_url,
+        diff=res.diff,
+        changedFiles=res.changed_files,
+    )

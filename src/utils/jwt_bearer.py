@@ -1,8 +1,9 @@
 # utils/jwt_bearer.py
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError
-from .jwt import verify_token  
+import jwt
+
+from .jwt import verify_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -13,7 +14,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
     )
     try:
         payload = verify_token(token)
-    except JWTError:
+    except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
         raise credentials_exception
 
     # map whatever the JWT gave you onto "userId"

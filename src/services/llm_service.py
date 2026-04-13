@@ -224,3 +224,81 @@ async def analyze_with_llm(prompt: str) -> str:
     if p == "bedrock":
         return await asyncio.to_thread(_bedrock_analyze_sync, prompt)
     raise ValueError(f"Unknown LLM_PROVIDER={p!r}; use 'gemini' or 'bedrock'")
+
+
+def _gemini_generate_sync(
+    prompt: str,
+    *,
+    response_schema: Schema | None = None,
+    response_mime_type: str | None = None,
+) -> str:
+    api_key = _resolve_gemini_api_key()
+    if not api_key:
+        raise RuntimeError(
+            "No Gemini API key set (LLM_PROVIDER=gemini). Add one from Google AI Studio "
+            "(https://aistudio.google.com/apikey): set GOOGLE_API_KEY (preferred), or "
+            "GEMINI_API_KEY, or GOOGLE_GENAI_API_KEY."
+        )
+    client = genai.Client(api_key=api_key)
+    models = _gemini_models_to_try()
+    last_err: BaseException | None = None
+
+    cfg: dict[str, Any] = {}
+    if response_mime_type:
+        cfg["response_mime_type"] = response_mime_type
+    if response_schema:
+        cfg["response_schema"] = response_schema
+
+    for model in models:
+        for attempt in range(4):
+            try:
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=cfg or None,
+                )
+                return _gemini_response_body(resp)
+            except Exception as e:
+                last_err = e
+                if _is_gemini_model_not_found(e):
+                    break
+                if _is_gemini_quota_error(e):
+                    if attempt < 3:
+                        delay = min(45.0, 3.0 * (2**attempt))
+                        time.sleep(delay)
+                        continue
+                    break
+                raise RuntimeError(
+                    f"Gemini generate_content failed (model={model!r}). "
+                    f"Check GOOGLE_API_KEY / model name / permissions. {e}"
+                ) from e
+
+    raise RuntimeError(
+        f"Gemini unavailable after trying models={models!r}. "
+        f"Set GEMINI_MODEL / GEMINI_MODEL_FALLBACKS or wait for quota. Last error: {last_err}"
+    ) from last_err
+
+
+async def generate_with_llm(
+    prompt: str,
+    *,
+    response_schema: Schema | None = None,
+    response_mime_type: str | None = None,
+    provider_override: str | None = None,
+) -> str:
+    """
+    Generic LLM generation helper for non-analysis tasks (e.g., code patch generation).
+    - Gemini: supports optional JSON schema + mime type
+    - Bedrock: schema is ignored (best-effort JSON is still possible via prompt)
+    """
+    p = (provider_override or _provider()).strip().lower()
+    if p == "gemini":
+        return await asyncio.to_thread(
+            _gemini_generate_sync,
+            prompt,
+            response_schema=response_schema,
+            response_mime_type=response_mime_type,
+        )
+    if p == "bedrock":
+        return await asyncio.to_thread(_bedrock_analyze_sync, prompt)
+    raise ValueError(f"Unknown LLM_PROVIDER={p!r}; use 'gemini' or 'bedrock'")
