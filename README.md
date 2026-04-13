@@ -31,6 +31,40 @@ This repository contains the **backend service built using FastAPI**, running in
 * **Reverse Proxy:** Nginx (if used)
 * **Cloud:** AWS (EC2)
 
+## 🤖 Auto Pull Request Generator (No LLM)
+
+ShiftAudit can generate an automated GitHub Pull Request to fix a performance issue (example: **LCP** on a route).
+
+### Requirements
+
+- **Project must have `gitUrl` set** (GitHub repo URL)
+- Repo should already be **indexed into Chroma** (run the normal analysis flow once with `gitUrl`)
+- Set env var **`GITHUB_TOKEN`** with `repo` scope (or equivalent permissions to create branches + PRs)
+
+### API
+
+`POST /project/auto-pr`
+
+Body:
+
+```json
+{
+  "projectId": "…",
+  "route": "https://example.com/",
+  "metric": "LCP",
+  "dryRun": false,
+  "baseBranch": "main"
+}
+```
+
+Response includes `prUrl` (when `dryRun=false`) and a unified `diff`.
+
+### How fixes are generated
+
+This endpoint does **not** use an LLM. It applies a small set of **deterministic fix packs** based on the requested metric.
+
+- **LCP**: Adds `priority` to the first `next/image` `<Image>` tag, or adds `fetchpriority="high"` + `loading="eager"` to the first `<img>` tag in likely relevant files.
+
 ---
 
 ## 📁 Project Structure
