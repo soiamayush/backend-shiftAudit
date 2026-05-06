@@ -1,0 +1,98 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    image: ghcr.io/<YOUR_GH_USERNAME>/shiftaudit-backend:latest
+    container_name: shiftaudit_web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8082:8080"   # internal only — Nginx proxies in front
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_HOST: redis
+      CHROMA_SERVER_URL: http://chroma:8000
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      chroma: { condition: service_started }
+    mem_limit: 1500m
+    mem_reservation: 512m
+    logging: *default-logging
+
+  worker:
+    image: ghcr.io/<YOUR_GH_USERNAME>/shiftaudit-backend:latest
+    container_name: shiftaudit_worker
+    restart: unless-stopped
+    command: rq worker --with-scheduler analysis --path /app/src
+    stop_grace_period: 120s
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_HOST: redis
+      BEDROCK_MAX_TOKENS: "2000"
+      CHROMA_SERVER_URL: http://chroma:8000
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      chroma: { condition: service_started }
+    mem_limit: 2500m
+    mem_reservation: 1g
+    logging: *default-logging
+
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - "60"
+      - "1000"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis-data:/data
+    mem_limit: 320m
+    logging: *default-logging
+
+  chroma:
+    image: chromadb/chroma:0.5.20
+    container_name: chroma_db
+    restart: unless-stopped
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - PERSIST_DIRECTORY=/chroma/chroma
+      - ANONYMIZED_TELEMETRY=FALSE
+    mem_limit: 1g
+    logging: *default-logging
+
+volumes:
+  db-data:
+  redis-data:
+  chroma_data:
