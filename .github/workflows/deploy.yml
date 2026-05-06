@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/shiftaudit-backend
+  IMAGE: ghcr.io/${{ github.repository_owner }}/backend-shiftaudit
 
 jobs:
   build-push:
@@ -41,18 +41,13 @@ jobs:
 
   deploy:
     needs: build-push
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
-      - name: SSH deploy
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key:  ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-            cd /opt/shiftaudit/backend
-            docker compose pull
-            docker compose up -d --remove-orphans
-            docker image prune -f
-            docker builder prune -f --keep-storage 2gb || true
+      - name: Pull & restart on EC2
+        run: |
+          set -e
+          cd /opt/shiftaudit/backend
+          docker compose pull
+          docker compose up -d --remove-orphans
+          docker image prune -f
+          docker builder prune -f --keep-storage 2gb || true

@@ -6,7 +6,7 @@ x-logging: &default-logging
 
 services:
   web:
-    image: ghcr.io/<YOUR_GH_USERNAME>/shiftaudit-backend:latest
+    image: ghcr.io/soiamayush/backend-shiftaudit:latest
     container_name: shiftaudit_web
     restart: unless-stopped
     ports:
@@ -25,7 +25,7 @@ services:
     logging: *default-logging
 
   worker:
-    image: ghcr.io/<YOUR_GH_USERNAME>/shiftaudit-backend:latest
+    image: ghcr.io/soiamayush/backend-shiftaudit:latest
     container_name: shiftaudit_worker
     restart: unless-stopped
     command: rq worker --with-scheduler analysis --path /app/src
