@@ -44,6 +44,19 @@ def _get_embedding_fn() -> CohereEmbeddingFunction | None:
     return _emb_fn
 
 
+def chroma_collection_key(name: str | None, project_id: str) -> str:
+    """
+    Same logical collection for indexing (orchestrator) and lookup (Auto PR, vector search).
+
+    If the UI leaves the project name empty, indexing must use the same key as Auto PR.
+    Previously, empty names became a shared "_col" collection while Auto PR used
+    project id, so every route failed vector lookup. Empty/whitespace names now use
+    project_id.
+    """
+    n = (name or "").strip()
+    return n or (project_id or "").strip() or "default"
+
+
 def sanitize_collection_name(name: str) -> str:
     """
     ChromaDB requires: 3-63 chars from [a-zA-Z0-9._-],
