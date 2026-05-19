@@ -20,6 +20,7 @@ from utils.llm_json import parse_llm_insight_json
 from utils.pagespeed_fallback_insight import build_pagespeed_fallback_insight
 from utils.url_normalize import ensure_absolute_url
 from utils.redact_errors import redact_secrets_for_client
+from utils.chroma_client import chroma_collection_key
 from prompts.gemini_analysis_prompt import create_gemini_prompt
 from services.code_analyzer.orchechtrator import orchestrator
 from services.code_analyzer.vector_search import query_top_chunks
@@ -48,9 +49,10 @@ async def analyze_website(
     pid = project_id
     url = ensure_absolute_url(url)
 
+    coll = chroma_collection_key(name, pid)
     if gitUrl:
-        analysis_log(pid, "code path: cloning/indexing repo %r → collection %r", gitUrl, name)
-        orchestrator(gitUrl, name, project_id=pid)
+        analysis_log(pid, "code path: cloning/indexing repo %r → collection %r", gitUrl, coll)
+        orchestrator(gitUrl, coll, project_id=pid)
         analysis_log(pid, "code path: clone + chunk + Chroma store finished")
 
     analysis_log(pid, "step 1/4: extracting routes from %r", url)
@@ -200,7 +202,7 @@ async def analyze_website(
                 top_chunks = query_top_chunks(
                     route,
                     trimmed,
-                    collection_name=name,
+                    collection_name=coll,
                     top_k=_CHUNK_TOP_K,
                 )
                 analysis_log(pid, "step 3/4: vector search returned %d chunk(s)", len(top_chunks))

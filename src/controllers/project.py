@@ -19,6 +19,8 @@ from db.database import get_session
 import os
 
 from schemas.auto_pr import AutoPullRequestRequest
+from services.auto_pr.github_api import normalize_github_token
+from utils.chroma_client import chroma_collection_key
 
 
 def _get_analysis_queue():
@@ -186,26 +188,27 @@ async def auto_pull_request(
     if not proj.git_url:
         raise HTTPException(status_code=400, detail="Project has no gitUrl configured")
 
+    body_token = normalize_github_token(payload.githubToken or "")
+    env_token = normalize_github_token(os.getenv("GITHUB_TOKEN") or "")
+
     if not payload.dryRun:
-        has_token = bool(
-            (payload.githubToken or "").strip()
-            or (os.getenv("GITHUB_TOKEN") or "").strip()
-        )
-        if not has_token:
+        if not (body_token or env_token):
             raise HTTPException(
                 status_code=400,
                 detail="A GitHub token is required to open a PR: paste a personal access token in the modal, or set GITHUB_TOKEN on the server.",
             )
 
+    chroma_key = chroma_collection_key(proj.name, proj.id)
+
     try:
         res = await create_auto_pr(
             website_route_url=payload.route,
-            project_name=proj.name or proj.id,
+            project_name=chroma_key,
             git_url=proj.git_url,
             metric=payload.metric,
             base_branch=payload.baseBranch,
             dry_run=payload.dryRun,
-            github_token=payload.githubToken,
+            github_token=body_token or None,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
