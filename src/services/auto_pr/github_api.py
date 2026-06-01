@@ -15,6 +15,26 @@ class GitHubRepo:
     repo: str
 
 
+def normalize_github_token(raw: str | None) -> str:
+    """
+    Accepts a raw PAT or common paste mistakes, e.g.:
+      GITHUB_TOKEN=ghp_xxx
+      export GITHUB_TOKEN=ghp_xxx
+ "ghp_xxx"
+    GitHub only accepts the token value in Authorization.
+    """
+    if not raw:
+        return ""
+    t = raw.strip()
+    if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'":
+        t = t[1:-1].strip()
+    t = re.sub(r"^\s*export\s+", "", t, flags=re.IGNORECASE).strip()
+    m = re.match(r"^(?:GITHUB_TOKEN|github_token)\s*=\s*(.+)\s*$", t)
+    if m:
+        t = m.group(1).strip()
+    return t
+
+
 def parse_github_repo(git_url: str) -> GitHubRepo:
     """
     Supports:
@@ -39,7 +59,7 @@ def parse_github_repo(git_url: str) -> GitHubRepo:
 
 class GitHubClient:
     def __init__(self, token: str | None = None, *, api_base: str | None = None):
-        self.token = (token or os.getenv("GITHUB_TOKEN") or "").strip()
+        self.token = normalize_github_token(token or os.getenv("GITHUB_TOKEN") or "")
         if not self.token:
             raise RuntimeError("Missing GITHUB_TOKEN (needed to create branches/commits/PRs).")
         self.api_base = (api_base or os.getenv("GITHUB_API_BASE") or "https://api.github.com").rstrip("/")
