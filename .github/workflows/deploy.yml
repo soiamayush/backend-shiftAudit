@@ -43,11 +43,21 @@ jobs:
     needs: build-push
     runs-on: [self-hosted, linux, x64]
     steps:
+      - uses: actions/checkout@v4
+
       - name: Pull & restart on EC2
         run: |
           set -e
           cd /opt/shiftaudit/backend
-          docker compose pull
-          docker compose up -d --remove-orphans
-          docker image prune -f
-          docker builder prune -f --keep-storage 2gb || true
+          if [[ -f docker-compose.prod.yml ]]; then
+            COMPOSE="-f docker-compose.prod.yml"
+          else
+            COMPOSE=""
+          fi
+          docker compose $COMPOSE pull
+          docker compose $COMPOSE up -d --remove-orphans
+
+      - name: Free disk space
+        if: always()
+        run: |
+          bash "${{ github.workspace }}/scripts/deploy-cleanup.sh"

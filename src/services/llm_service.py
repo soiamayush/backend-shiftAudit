@@ -37,7 +37,7 @@ def _resolve_gemini_api_key() -> str:
 
 
 def _gemini_models_to_try() -> list[str]:
-    primary = (os.getenv("GEMINI_MODEL") or "gemini-2.0-flash").strip()
+    primary = (os.getenv("GEMINI_MODEL") or "gemini-3-flash-preview").strip()
     extra = os.getenv("GEMINI_MODEL_FALLBACKS") or ""
     fallbacks = [m.strip() for m in extra.split(",") if m.strip()]
     seen: set[str] = set()

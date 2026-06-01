@@ -76,8 +76,9 @@ services:
       - IS_PERSISTENT=TRUE
       - PERSIST_DIRECTORY=/chroma/chroma
       - ANONYMIZED_TELEMETRY=FALSE
-    ports:
-      - "8000:8000"
+    # Do not publish 8000 to the host — web/worker use http://chroma:8000 on the Compose
+    # network. Mapping "8000:8000" often fails (port in use) and can leave chroma off the network.
+    # For host debugging, temporarily add e.g. ports: ["127.0.0.1:8010:8000"].
 
 volumes:
   db-data:

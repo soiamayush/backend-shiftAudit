@@ -38,7 +38,10 @@ logs/
 .vscode/
 .idea/
 
-# Docker
+# Docker / manual image exports
+*.tar
+*.tar.gz
+*.tgz
 *.pid
 *.db
 *.sqlite3
